@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Arix Signature - Christmas Edition</title>
+    <style>
+        body { margin: 0; background: #000405; overflow: hidden; font-family: 'Optima', serif; }
+        .controls { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); display: flex; gap: 20px; z-index: 100; }
+        button {
+            padding: 12px 35px; background: rgba(212, 175, 55, 0.1); border: 1px solid #D4AF37;
+            color: #D4AF37; cursor: pointer; pointer-events: auto; transition: 0.4s;
+            letter-spacing: 2px; font-size: 13px; text-transform: uppercase; font-weight: bold;
+        }
+        button:hover { background: #D4AF37; color: #000405; box-shadow: 0 0 30px #D4AF37; }
+    </style>
+</head>
+<body>
+    <div class="controls">
+        <button id="assembleBtn">ASSEMBLE</button>
+        <button id="explodeBtn">SCATTER</button>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        camera.position.set(0, 5, 25);
+        controls.enableDamping = true;
+
+        const clock = new THREE.Clock();
+
+        // --- 1. 材质定义 ---
+        const leafMat = new THREE.MeshStandardMaterial({ metalness: 0.9, roughness: 0.15 });
+        const pinkMat = new THREE.MeshStandardMaterial({ color: 0xD88A96, metalness: 1, roughness: 0.1 });
+        const silkMat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending });
+        
+        const giftGoldMat = new THREE.MeshPhysicalMaterial({ 
+            color: 0xFFD700, metalness: 1.0, roughness: 0.3,
+            emissive: 0xFFB900, emissiveIntensity: 0.8 
+        });
+        const giftRedMat = new THREE.MeshPhysicalMaterial({ 
+            color: 0xFF0040, metalness: 0.5, roughness: 0.2, 
+            emissive: 0x900C3F, emissiveIntensity: 1.5 
+        });
+
+        // --- 2. 粒子数量 ---
+        const LEAF_COUNT = 1200, PINK_COUNT = 150, SILK_COUNT = 800;
+        const GIFT_BODY_COUNT = 6000;
+        const GIFT_RIBBON_COUNT = 2000;
+        let isTree = false;
+
+        function createPData(count) {
+            return {
+                target: new Float32Array(count * 3),
+                scatter: new Float32Array(count * 3),
+                current: new Float32Array(count * 3)
+            };
+        }
+
+        const leafData = createPData(LEAF_COUNT);
+        const pinkData = createPData(PINK_COUNT);
+        const silkData = createPData(SILK_COUNT);
+        const giftBodyData = createPData(GIFT_BODY_COUNT);
+        const giftRibbonData = createPData(GIFT_RIBBON_COUNT);
+
+        // --- 3. 礼物配置 ---
+        const giftConfigs = [
+            { x: -3.5, z: 3, size: 1.8, wishes: ["Wish You Wisdom!", "Stay Healthy!", "Merry Christmas!"] }, 
+            { x: 3.2, z: -2.5, size: 2.1, wishes: ["Endless Joy!", "Great Energy!", "Happy Holidays!"] },
+            { x: 1.5, z: 4.2, size: 1.5, wishes: ["Brilliant Career!", "Pure Happiness!", "Keep Shining!"] }, 
+            { x: -2.8, z: -3.8, size: 1.7, wishes: ["New Discoveries!", "Peaceful Heart!", "Happy 2026!"] }
+        ];
+
+        function initData(data, count, type) {
+            for (let i = 0; i < count; i++) {
+                let tx, ty, tz;
+                if (type === 'tree') {
+                    const h = Math.random();
+                    const layerH = (h * 5) % 1.0;
+                    const r = (1 - h) * 4.5 * (0.75 + 0.25 * (1 - layerH));
+                    const theta = Math.random() * Math.PI * 2;
+                    const rad = Math.sqrt(Math.random()) * r;
+                    tx = Math.cos(theta) * rad; ty = h * 13 - 6.5; tz = Math.sin(theta) * rad;
+                } else if (type === 'silk') {
+                    const t = i / count;
+                    tx = Math.cos(t * Math.PI * 12) * ((1 - t * 0.85) * 4.3);
+                    ty = t * 13 - 6.5; tz = Math.sin(t * Math.PI * 12) * ((1 - t * 0.85) * 4.3);
+                } else if (type === 'giftBody') {
+                    const config = giftConfigs[i % 4];
+                    tx = config.x + (Math.random() - 0.5) * config.size;
+                    ty = -6.5 + Math.random() * config.size;
+                    tz = config.z + (Math.random() - 0.5) * config.size;
+                } else if (type === 'giftRibbon') {
+                    const config = giftConfigs[i % 4];
+                    const s = config.size;
+                    const layer = i % 3;
+                    if (layer === 0) {
+                        tx = config.x + (Math.random() - 0.5) * (s * 0.28);
+                        ty = -6.5 + Math.random() * (s * 1.02);
+                        tz = config.z + (Math.random() > 0.5 ? 0.51 : -0.51) * s;
+                    } else if (layer === 1) {
+                        tx = config.x + (Math.random() > 0.5 ? 0.51 : -0.51) * s;
+                        ty = -6.5 + Math.random() * (s * 1.02);
+                        tz = config.z + (Math.random() - 0.5) * (s * 0.28);
+                    } else {
+                        tx = config.x + (Math.random() - 0.5) * (Math.random() > 0.5 ? s : s * 0.28);
+                        ty = -6.5 + s * 1.01;
+                        tz = config.z + (tx > config.x + s*0.1 || tx < config.x - s*0.1 ? (Math.random()-0.5)*s*0.28 : (Math.random()-0.5)*s);
+                    }
+                }
+                data.target[i*3] = tx; data.target[i*3+1] = ty; data.target[i*3+2] = tz;
+                const dist = 35 + Math.random() * 35;
+                const phi = Math.random() * Math.PI * 2, th = Math.acos(2 * Math.random() - 1);
+                data.scatter[i*3] = dist * Math.sin(th) * Math.cos(phi);
+                data.scatter[i*3+1] = dist * Math.sin(th) * Math.sin(phi);
+                data.scatter[i*3+2] = dist * Math.cos(th);
+                data.current[i*3] = data.scatter[i*3];
+                data.current[i*3+1] = data.scatter[i*3+1];
+                data.current[i*3+2] = data.scatter[i*3+2];
+            }
+        }
+
+        initData(leafData, LEAF_COUNT, 'tree');
+        initData(pinkData, PINK_COUNT, 'tree');
+        initData(silkData, SILK_COUNT, 'silk');
+        initData(giftBodyData, GIFT_BODY_COUNT, 'giftBody');
+        initData(giftRibbonData, GIFT_RIBBON_COUNT, 'giftRibbon');
+
+        // --- 4. 实例化网格 ---
+        const leafMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 8, 8), leafMat, LEAF_COUNT);
+        const pinkMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.18, 8, 8), pinkMat, PINK_COUNT);
+        const silkMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.28, 0.08), silkMat, SILK_COUNT);
+        const giftBodyMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.035, 4, 4), giftGoldMat, GIFT_BODY_COUNT);
+        const giftRibbonMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 4, 4), giftRedMat, GIFT_RIBBON_COUNT);
+        scene.add(leafMesh, pinkMesh, silkMesh, giftBodyMesh, giftRibbonMesh);
+
+        // 星星
+        const starShape = new THREE.Shape();
+        for(let i=0; i<10; i++){
+            const r = i%2===0 ? 0.8 : 0.35; const a = (i*Math.PI)/5;
+            if(i===0) starShape.moveTo(Math.cos(a)*r, Math.sin(a)*r); else starShape.lineTo(Math.cos(a)*r, Math.sin(a)*r);
+        }
+        const star = new THREE.Mesh(new THREE.ExtrudeGeometry(starShape, {depth:0.2, bevelEnabled:true, bevelSize:0.1}), new THREE.MeshStandardMaterial({color:0xFFD700, emissive:0xFFD700, emissiveIntensity:2}));
+        star.visible = false; scene.add(star);
+
+        // 辅助：创建文本画布 (支持换行)
+        function createTextCanvas(text, size = 90, color = '#FFFFFF') {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 1024; canvas.height = 512; // 增加高度以容纳多行
+            ctx.font = `Bold ${size}px Optima, serif`;
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 20;
+            ctx.fillStyle = color;
+            
+            const lines = text.split('\n');
+            const lineHeight = size * 1.2;
+            const startY = (canvas.height / 2) - ((lines.length - 1) * lineHeight / 2);
+            
+            lines.forEach((line, i) => {
+                ctx.fillText(line, canvas.width / 2, startY + (i * lineHeight));
+            });
+            return canvas;
+        }
+
+        // 修改：主标题分两行显示
+        const titleCanvas = createTextCanvas('Merry Christmas\nProf. Yooseph!', 100, '#D4AF37');
+        const textTex = new THREE.CanvasTexture(titleCanvas);
+        const textMat = new THREE.SpriteMaterial({ map: textTex, transparent: true, opacity: 0 });
+        const textSprite = new THREE.Sprite(textMat);
+        // 修改：调整缩放，比例对应 1024:512 = 2:1
+        textSprite.scale.set(12, 6, 1);
+        scene.add(textSprite);
+
+        // --- 5. 交互：点击判定 ---
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        const activeWishes = [];
+
+        function spawnWish(index) {
+            const config = giftConfigs[index];
+            const randomMsg = config.wishes[Math.floor(Math.random() * config.wishes.length)];
+            const canvas = createTextCanvas(randomMsg, 95, '#FFFFFF'); 
+            const tex = new THREE.CanvasTexture(canvas);
+            const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthTest: false });
+            const sprite = new THREE.Sprite(mat);
+            
+            sprite.position.set(config.x + (Math.random()-0.5)*2, -6.5 + config.size, config.z + (Math.random()-0.5)*2);
+            sprite.scale.set(10, 5, 1); 
+            scene.add(sprite);
+            
+            activeWishes.push({ 
+                sprite, 
+                life: 1.0, 
+                velY: 0.025 + Math.random() * 0.025, 
+                velX: (Math.random() - 0.5) * 0.02
+            });
+        }
+
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+            if (!isTree) return;
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            
+            giftConfigs.forEach((config, idx) => {
+                const boxPos = new THREE.Vector3(config.x, -6.5 + config.size/2, config.z);
+                if (raycaster.ray.distanceToPoint(boxPos) < config.size * 1.5) {
+                    spawnWish(idx);
+                }
+            });
+        });
+
+        // 雪花
+        const SNOW_COUNT = 1500;
+        const snowGeo = new THREE.BufferGeometry();
+        const snowPos = new Float32Array(SNOW_COUNT * 3);
+        const snowVels = new Float32Array(SNOW_COUNT);
+        for (let i = 0; i < SNOW_COUNT; i++) {
+            snowPos[i*3] = (Math.random()-0.5)*60; snowPos[i*3+1] = Math.random()*60-30; snowPos[i*3+2] = (Math.random()-0.5)*60;
+            snowVels[i] = 0.05 + Math.random()*0.1;
+        }
+        snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+        const snowField = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xFFF4D6, size: 0.1, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending }));
+        scene.add(snowField);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+        const pLight = new THREE.PointLight(0xFFD700, 40, 100); scene.add(pLight);
+        const sideLight = new THREE.DirectionalLight(0xffffff, 1.0); sideLight.position.set(10, 20, 10); scene.add(sideLight);
+
+        const dummy = new THREE.Object3D();
+        const tempCol = new THREE.Color();
+        const emerald = new THREE.Color(0x00FFBB);
+        const roseGold = new THREE.Color(0xFFC0B0);
+
+        // --- 6. 动画循环 ---
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = clock.getElapsedTime();
+            const lerpSpeed = isTree ? 0.08 : 0.025;
+
+            const updateParticles = (data, mesh, count, mode) => {
+                for (let i = 0; i < count; i++) {
+                    const i3 = i * 3;
+                    const tx = isTree ? data.target[i3] : data.scatter[i3];
+                    const ty = isTree ? data.target[i3+1] : data.scatter[i3+1];
+                    const tz = isTree ? data.target[i3+2] : data.scatter[i3+2];
+                    data.current[i3] += (tx - data.current[i3]) * lerpSpeed;
+                    data.current[i3+1] += (ty - data.current[i3+1]) * lerpSpeed;
+                    data.current[i3+2] += (tz - data.current[i3+2]) * lerpSpeed;
+                    
+                    dummy.position.set(data.current[i3], data.current[i3+1], data.current[i3+2]);
+                    
+                    if (isTree) {
+                        if (mode === 'leaf') {
+                            const r = i / count;
+                            tempCol.setHex(r < 0.5 ? 0x004400 : (r < 0.75 ? 0x0A8A2B : 0xD4AF37));
+                        } else if (mode === 'pink') {
+                            tempCol.setHex(0xD88A96);
+                        } else if (mode === 'giftBody') {
+                            tempCol.setHex(0xFFD700);
+                        } else if (mode === 'giftRibbon') {
+                            tempCol.setHex(0xFF0040);
+                        } else {
+                            tempCol.setHSL(0.65 + (i/count)*0.15, 0.9, 0.6);
+                        }
+                        dummy.scale.setScalar(1.0);
+                        if(mode === 'silk') dummy.rotation.set(time + i, (i/count)*Math.PI, 0);
+                    } else {
+                        const pulse = Math.sin(time * 3 + i) * 0.5 + 0.5;
+                        tempCol.copy(Math.random() > 0.5 ? emerald : roseGold).multiplyScalar(1.5 + pulse * 1.5);
+                        dummy.scale.setScalar(6.0 + Math.sin(time * 2 + i * 0.1) * 2.0);
+                        dummy.rotation.set(time, i, time*0.2);
+                    }
+                    
+                    mesh.setColorAt(i, tempCol);
+                    dummy.updateMatrix();
+                    mesh.setMatrixAt(i, dummy.matrix);
+                }
+                mesh.instanceMatrix.needsUpdate = true;
+                if(mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+            };
+
+            updateParticles(leafData, leafMesh, LEAF_COUNT, 'leaf');
+            updateParticles(pinkData, pinkMesh, PINK_COUNT, 'pink');
+            updateParticles(silkData, silkMesh, SILK_COUNT, 'silk');
+            updateParticles(giftBodyData, giftBodyMesh, GIFT_BODY_COUNT, 'giftBody');
+            updateParticles(giftRibbonData, giftRibbonMesh, GIFT_RIBBON_COUNT, 'giftRibbon');
+
+            star.visible = isTree;
+            if (isTree) {
+                star.position.y += (7.2 - star.position.y) * 0.05;
+                star.rotation.y += 0.02;
+                pLight.intensity = 800; pLight.position.y = star.position.y;
+                textMat.opacity += (1.0 - textMat.opacity) * 0.05;
+                textSprite.position.y = star.position.y + 3.2 + Math.sin(time*2)*0.2; 
+            } else {
+                star.position.y = 40; pLight.intensity = 50; pLight.position.set(0,0,0);
+                textMat.opacity += (0.0 - textMat.opacity) * 0.1;
+            }
+
+            for (let i = activeWishes.length - 1; i >= 0; i--) {
+                const w = activeWishes[i];
+                w.life -= 0.006; 
+                w.sprite.position.y += w.velY;
+                w.sprite.position.x += w.velX;
+                w.sprite.material.opacity = Math.min(w.life * 2, 1.0); 
+                
+                const s = (1 + (1 - w.life) * 0.8) * 10;
+                w.sprite.scale.set(s, s/2, 1);
+
+                if (w.life <= 0) {
+                    scene.remove(w.sprite);
+                    w.sprite.material.dispose();
+                    w.sprite.material.map.dispose();
+                    activeWishes.splice(i, 1);
+                }
+            }
+
+            const positions = snowField.geometry.attributes.position.array;
+            for (let i = 0; i < SNOW_COUNT; i++) {
+                positions[i*3+1] -= snowVels[i];
+                if (positions[i*3+1] < -30) positions[i*3+1] = 30;
+            }
+            snowField.geometry.attributes.position.needsUpdate = true;
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        document.getElementById('assembleBtn').onclick = () => isTree = true;
+        document.getElementById('explodeBtn').onclick = () => isTree = false;
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
